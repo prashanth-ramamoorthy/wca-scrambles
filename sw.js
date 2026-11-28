@@ -1,5 +1,5 @@
 // Network-first, falling back to the cache, so pages are fresh online and still work offline.
-const CACHE = 'wca-scrambles-v2';
+const CACHE = 'wca-scrambles-v4';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'data/events.json'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {}));

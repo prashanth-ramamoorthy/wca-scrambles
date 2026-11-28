@@ -25,15 +25,24 @@ button.primary,.tabs button[aria-pressed=true]{font-weight:600}
 .s small,.s a{color:var(--mute)}
 #msg,.hint{color:var(--mute);font-size:.9rem}
 #scr{font:1.15rem/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word;text-align:center;margin:12px 0;min-height:3em}
+#vT{background:var(--tbg,transparent);color:var(--tfg,inherit);border-radius:12px;padding:12px}
+#vT .hint,#list span{color:inherit;opacity:.7}
 #timer{user-select:none;-webkit-user-select:none;touch-action:manipulation;text-align:center;cursor:pointer;
- font:700 clamp(3rem,16vw,6rem)/1.2 ui-monospace,Menlo,monospace;padding:7vh 0;border:1px solid var(--line);border-radius:12px;background:var(--card)}
-#timer.hold{color:#d33}#timer.ready{color:#2a2}
-table{width:100%;border-collapse:collapse;margin:12px 0}
-td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
-th:first-child,td:first-child{text-align:left}
-#bp div{margin:2px 0}
+ font-weight:700;line-height:1.2;font-family:var(--tfont,ui-monospace,Menlo,Consolas,monospace);
+ font-size:calc(clamp(3rem,16vw,6rem)*var(--tsize,1));padding:7vh 0;border:1px solid color-mix(in srgb,currentColor 25%,transparent);
+ border-radius:12px;background:var(--tbg,var(--card))}
+#timer.hold{color:var(--thold,#d33)}#timer.ready{color:var(--tready,#2a2)}
+#board{max-width:340px;margin:14px auto;padding:6px 18px;border:1px solid color-mix(in srgb,currentColor 25%,transparent);
+ border-radius:12px;font-family:var(--tfont,ui-monospace,Menlo,Consolas,monospace);font-variant-numeric:tabular-nums}
+#board div{display:flex;justify-content:space-between;padding:6px 0;font-size:1.25rem}
+#board .hd{justify-content:center;font-size:.85rem;opacity:.7}
+#board .sep{border-top:1px solid color-mix(in srgb,currentColor 25%,transparent);margin-top:4px}
+#board .ao{font-weight:700;font-size:1.5rem}
+#set{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:8px 0}
+#set label{display:flex;flex-direction:column;gap:4px;font-size:.85rem}
+#set select,#set input{width:100%;min-width:0}#set input[type=color]{height:40px;padding:2px}#set input[type=range]{padding:0}
 #list div{display:flex;gap:10px;padding:4px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
-#list b{min-width:5.5rem}#list span{color:var(--mute);font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#list b{min-width:11rem;white-space:pre}#list span{font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 summary{cursor:pointer;margin:8px 0}
 footer{margin-top:28px;font-size:.8rem;color:var(--mute);line-height:1.5}
 footer a{color:inherit}.linklike{background:none;border:0;padding:0;color:inherit;text-decoration:underline;font-size:inherit}
@@ -52,10 +61,19 @@ footer a{color:inherit}.linklike{background:none;border:0;padding:0;color:inheri
  <div class="hint" style="text-align:center">Hold space (or touch and hold the timer) until it turns green, release to start. Any key or a tap stops it.</div>
  <div class="bar"><button id="p2">+2</button><button id="pd">DNF</button><button id="del">Delete last</button><button id="skip">New scramble</button></div>
  <div class="bar"><input id="manual" style="flex:1;width:auto" placeholder="Type times: 12.34  1:05.2  DNF  1234" aria-label="Enter times"><button id="add">Add</button></div>
- <table id="stats"></table>
- <div id="bp"></div>
+ <div id="board"></div>
  <details><summary id="lsum">Solves</summary><div id="list"></div></details>
  <div class="bar"><button id="copy">Copy times</button><button id="reset">Reset session</button></div>
+ <details><summary>Timer settings</summary><div id="set">
+  <label>Preset <select id="pre"><option value="">Default</option><option value="light">Light</option><option value="dark">Dark</option><option value="blue">Night blue</option><option value="terminal">Terminal</option></select></label>
+  <label>Font <select id="cfont"><option value="mono">Monospace</option><option value="sans">Sans-serif</option><option value="serif">Serif</option><option value="rounded">Rounded</option><option value="impact">Bold condensed</option></select></label>
+  <label>Timer size <input id="csize" type="range" min="50" max="150" value="100"></label>
+  <label>Text color <input id="cfg" type="color"></label>
+  <label>Background <input id="cbg" type="color"></label>
+  <label>Holding color <input id="chold" type="color"></label>
+  <label>Ready color <input id="cready" type="color"></label>
+  <button id="rset">Reset to default</button>
+ </div></details>
  <div class="hint">Times are saved in this browser only, separately for each event.</div>
 </section>
 <footer>
@@ -78,12 +96,11 @@ const eff=s=>s.p==='dnf'?Infinity:s.t+(s.p===2?200:0);
 const mean=a=>Math.round(a.reduce((x,y)=>x+y,0)/a.length);
 const trimN=n=>Math.ceil(n*0.05);
 function trimmed(a,t){const b=[...a].sort((x,y)=>x-y).slice(t,a.length-t);return b.includes(Infinity)?Infinity:mean(b)}
-const wf=n=>w=>trimmed(w,trimN(n));
-const mo3w=w=>w.includes(Infinity)?Infinity:mean(w);
-const cur=(v,n,f)=>v.length<n?null:f(v.slice(-n));
-function best(v,n,f){let b=null;for(let i=n;i<=v.length;i++){const x=f(v.slice(i-n,i));if(b===null||x<b)b=x}return b}
 // BPA/WPA: best/worst possible aoN if the next solve is infinitely fast / a DNF
 function bw(v,n){if(v.length<n-1)return null;const w=v.slice(-(n-1)),t=trimN(n);return[trimmed([...w,0],t),trimmed([...w,Infinity],t)]}
+// rolling window: last 5 solves -> dropped best/worst, AO5; BPA/WPA are for the NEXT solve (from the last 4)
+function winInfo(v){const w=v.slice(-5),f=w.length===5;
+ return{lo:f?w.indexOf(Math.min(...w)):-1,hi:f?w.lastIndexOf(Math.max(...w)):-1,bw:v.length>=4?bw(v,5):null,ao:f?trimmed(w,1):null}}
 function fmt(c){if(c===null||c===undefined)return'-';if(c===Infinity)return'DNF';
  const m=Math.floor(c/6000),s=((c%6000)/100).toFixed(2);return m?`${m}:${s.padStart(5,'0')}`:s}
 function parse(x){x=x.trim().toLowerCase();if(!x)return null;if(x==='dnf')return'dnf';
@@ -101,22 +118,20 @@ const solveTxt=s=>s.p==='dnf'?'DNF':fmt(s.t+(s.p===2?200:0))+(s.p===2?'+':'');
 function render(){
   const v=solves.map(eff),last=solves[solves.length-1];
   if(st!=='running')$('timer').textContent=last?solveTxt(last):'0.00';
-  const row=(n,c,b)=>`<tr><td>${n}</td><td>${fmt(c)}</td><td>${fmt(b)}</td></tr>`;
-  let h='<tr><th></th><th>Current</th><th>Best</th></tr>'+
-   row('Single',v.length?v[v.length-1]:null,v.length?Math.min(...v):null);
-  [['mo3',3,mo3w],['ao5',5,wf(5)],['ao12',12,wf(12)],['ao100',100,wf(100)]]
-   .forEach(([nm,n,f])=>h+=row(nm,cur(v,n,f),best(v,n,f)));
-  $('stats').innerHTML=h;
-  const ok=v.filter(isFinite);
-  let b=`<div>Solves: ${v.length} · Mean: ${fmt(ok.length?mean(ok):null)}</div>`;
-  [5,12].forEach(n=>{const r=bw(v,n);
-   b+=`<div>Next ao${n}: ${r?`BPA ${fmt(r[0])} · WPA ${fmt(r[1])}`:`needs ${n-1} solves`}</div>`});
-  $('bp').innerHTML=b;
+  // scoreboard = rolling window of the last 5 solves (numbered by solve number)
+  const k=Math.max(0,v.length-5),win=solves.slice(k),I=winInfo(v);
+  const row=(a,b,c='')=>`<div class="${c}"><span>${a}</span><span>${b}</span></div>`;
+  let h='<div class="hd">Last 5 solves</div>';
+  for(let i=0;i<5;i++){const t=i<win.length?solveTxt(win[i]):'–';h+=row(k+i+1,i===I.lo||i===I.hi?`(${t})`:t)}
+  h+=row('BPA / WPA',I.bw?`${fmt(I.bw[0])} / ${fmt(I.bw[1])}`:'–','sep')+row('AO5',I.ao===null?'–':fmt(I.ao),'ao');
+  h+='<div class="hd">BPA / WPA = best / worst AO5 your next solve can give</div>';
+  $('board').innerHTML=h;
   $('lsum').textContent=`Solves (${solves.length})`;
   const L=$('list');L.textContent='';
   for(let i=solves.length-1;i>=Math.max(0,solves.length-100);i--){
-    const d=document.createElement('div'),t=document.createElement('b'),s=document.createElement('span');
-    t.textContent=`${i+1}. ${solveTxt(solves[i])}`;s.textContent=solves[i].s||'';d.append(t,s);L.append(d)}
+    const d=document.createElement('div'),t=document.createElement('b'),sp=document.createElement('span');
+    t.textContent=`${i+1}. ${solveTxt(solves[i])}`+(i>=4?`  ao5 ${fmt(trimmed(v.slice(i-4,i+1),1))}`:'');
+    sp.textContent=solves[i].s||'';d.append(t,sp);L.append(d)}
 }
 function add(t,scr){solves.push({t,p:0,s:scr||'',d:Date.now()});saveSolves();render()}
 async function newScr(){
@@ -197,6 +212,33 @@ function addManual(){
 }
 $('add').onclick=addManual;
 $('manual').addEventListener('keydown',e=>{if(e.key==='Enter')addManual()});
+
+// ----- timer look (like csTimer): colors, font, size; saved in this browser
+const FONTS={mono:'ui-monospace,Menlo,Consolas,monospace',sans:'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif',
+ serif:'Georgia,"Times New Roman",serif',rounded:'ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif',
+ impact:'Impact,"Arial Narrow",sans-serif'};
+const PRESETS={light:{bg:'#ffffff',fg:'#111111',hold:'#d33333',ready:'#22aa22'},dark:{bg:'#111111',fg:'#eeeeee',hold:'#ee5555',ready:'#33cc33'},
+ blue:{bg:'#0d1b2a',fg:'#e0e1dd',hold:'#ff6b6b',ready:'#70e000'},terminal:{bg:'#000000',fg:'#33ff33',hold:'#ff3333',ready:'#00ffff'}};
+let ts={};
+function applySet(){
+  const r=$('vT').style,m={bg:'--tbg',fg:'--tfg',hold:'--thold',ready:'--tready'};
+  for(const k in m)ts[k]?r.setProperty(m[k],ts[k]):r.removeProperty(m[k]);
+  ts.font&&FONTS[ts.font]?r.setProperty('--tfont',FONTS[ts.font]):r.removeProperty('--tfont');
+  ts.size?r.setProperty('--tsize',ts.size/100):r.removeProperty('--tsize');
+  const dark=matchMedia('(prefers-color-scheme:dark)').matches;
+  $('cbg').value=ts.bg||(dark?'#222222':'#ffffff');$('cfg').value=ts.fg||(dark?'#eeeeee':'#1a1a1a');
+  $('chold').value=ts.hold||'#dd3333';$('cready').value=ts.ready||'#22aa22';
+  $('cfont').value=ts.font||'mono';$('csize').value=ts.size||100;
+}
+const saveSet=()=>{store('tset',JSON.stringify(ts));applySet()};
+try{ts=JSON.parse(load('tset')||'{}')||{}}catch(_){ts={}}
+applySet();
+[['cbg','bg'],['cfg','fg'],['chold','hold'],['cready','ready']].forEach(([id,k])=>
+  $(id).oninput=e=>{ts[k]=e.target.value;saveSet()});
+$('cfont').onchange=e=>{ts.font=e.target.value;saveSet()};
+$('csize').oninput=e=>{ts.size=+e.target.value;saveSet()};
+$('pre').onchange=e=>{['bg','fg','hold','ready'].forEach(k=>delete ts[k]);Object.assign(ts,PRESETS[e.target.value]||{});saveSet()};
+$('rset').onclick=()=>{ts={};$('pre').value='';saveSet()};
 
 (async()=>{
   try{
