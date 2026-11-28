@@ -1,0 +1,218 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WCA Scrambles</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#1b1b1b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Scrambles">
+<style>
+:root{color-scheme:light dark;--bg:#fafafa;--fg:#1a1a1a;--card:#fff;--line:#ddd;--mute:#666}
+@media (prefers-color-scheme:dark){:root{--bg:#161616;--fg:#eee;--card:#222;--line:#333;--mute:#999}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{font:16px system-ui,sans-serif;background:var(--bg);color:var(--fg);max-width:760px;margin:0 auto;
+ padding:max(24px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+h1{font-size:1.3rem;margin:0 0 4px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+select,input,button{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg)}
+select{flex:1;min-width:10rem}input{width:4.5rem}button{cursor:pointer}
+button.primary,.tabs button[aria-pressed=true]{font-weight:600}
+.tabs button[aria-pressed=true]{background:var(--fg);color:var(--bg)}
+.s{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-bottom:10px}
+.s code{display:block;font:1.05rem/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word}
+.s small,.s a{color:var(--mute)}
+#msg,.hint{color:var(--mute);font-size:.9rem}
+#scr{font:1.15rem/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word;text-align:center;margin:12px 0;min-height:3em}
+#timer{user-select:none;-webkit-user-select:none;touch-action:manipulation;text-align:center;cursor:pointer;
+ font:700 clamp(3rem,16vw,6rem)/1.2 ui-monospace,Menlo,monospace;padding:7vh 0;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+#timer.hold{color:#d33}#timer.ready{color:#2a2}
+table{width:100%;border-collapse:collapse;margin:12px 0}
+td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}
+#bp div{margin:2px 0}
+#list div{display:flex;gap:10px;padding:4px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+#list b{min-width:5.5rem}#list span{color:var(--mute);font-size:.8rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+summary{cursor:pointer;margin:8px 0}
+footer{margin-top:28px;font-size:.8rem;color:var(--mute);line-height:1.5}
+footer a{color:inherit}.linklike{background:none;border:0;padding:0;color:inherit;text-decoration:underline;font-size:inherit}
+</style></head><body>
+<h1>Official WCA scrambles</h1>
+<div class="bar tabs" style="margin-top:8px"><button id="tabS" aria-pressed="true">Scrambles</button><button id="tabT" aria-pressed="false">Timer</button></div>
+<div class="bar">
+ <select id="ev" aria-label="Event"></select>
+ <span id="scrBar" class="bar" style="margin:0"><input id="n" type="number" min="1" max="50" value="5" aria-label="How many"><button id="go" class="primary">New scrambles</button></span>
+</div>
+<div id="msg"></div>
+<section id="vS"><div id="out"></div></section>
+<section id="vT" hidden>
+ <div id="scr"></div>
+ <div id="timer">0.00</div>
+ <div class="hint" style="text-align:center">Hold space (or touch and hold the timer) until it turns green, release to start. Any key or a tap stops it.</div>
+ <div class="bar"><button id="p2">+2</button><button id="pd">DNF</button><button id="del">Delete last</button><button id="skip">New scramble</button></div>
+ <div class="bar"><input id="manual" style="flex:1;width:auto" placeholder="Type times: 12.34  1:05.2  DNF  1234" aria-label="Enter times"><button id="add">Add</button></div>
+ <table id="stats"></table>
+ <div id="bp"></div>
+ <details><summary id="lsum">Solves</summary><div id="list"></div></details>
+ <div class="bar"><button id="copy">Copy times</button><button id="reset">Reset session</button></div>
+ <div class="hint">Times are saved in this browser only, separately for each event.</div>
+</section>
+<footer>
+ Every scramble here was used at an official WCA competition (tap the competition name to see it).
+ <br>This information is based on competition results owned and maintained by the World Cube Association,
+ published at <a href="https://www.worldcubeassociation.org/results" target="_blank" rel="noopener">worldcubeassociation.org/results</a>
+ as of <span id="asof">…</span>. This site is not affiliated with or endorsed by the WCA.
+ <br><button id="offline" class="linklike">Save all events for offline use</button>
+</footer>
+<script>
+const $=id=>document.getElementById(id);
+const cache={};
+const j=async u=>{const r=await fetch(u);if(!r.ok)throw new Error(r.status);return r.json();};
+const pool=async e=>cache[e]||(cache[e]=await j(`data/${e}.json`));
+const store=(k,v)=>{try{localStorage.setItem(k,v)}catch(_){}};
+const load=k=>{try{return localStorage.getItem(k)}catch(_){return null}};
+
+//<stats>  (all times are in centiseconds; DNF = Infinity)
+const eff=s=>s.p==='dnf'?Infinity:s.t+(s.p===2?200:0);
+const mean=a=>Math.round(a.reduce((x,y)=>x+y,0)/a.length);
+const trimN=n=>Math.ceil(n*0.05);
+function trimmed(a,t){const b=[...a].sort((x,y)=>x-y).slice(t,a.length-t);return b.includes(Infinity)?Infinity:mean(b)}
+const wf=n=>w=>trimmed(w,trimN(n));
+const mo3w=w=>w.includes(Infinity)?Infinity:mean(w);
+const cur=(v,n,f)=>v.length<n?null:f(v.slice(-n));
+function best(v,n,f){let b=null;for(let i=n;i<=v.length;i++){const x=f(v.slice(i-n,i));if(b===null||x<b)b=x}return b}
+// BPA/WPA: best/worst possible aoN if the next solve is infinitely fast / a DNF
+function bw(v,n){if(v.length<n-1)return null;const w=v.slice(-(n-1)),t=trimN(n);return[trimmed([...w,0],t),trimmed([...w,Infinity],t)]}
+function fmt(c){if(c===null||c===undefined)return'-';if(c===Infinity)return'DNF';
+ const m=Math.floor(c/6000),s=((c%6000)/100).toFixed(2);return m?`${m}:${s.padStart(5,'0')}`:s}
+function parse(x){x=x.trim().toLowerCase();if(!x)return null;if(x==='dnf')return'dnf';
+ if(/^\d+$/.test(x)){const d=+x.slice(-2),r=x.slice(0,-2);return(+r.slice(0,-2)||0)*6000+(+r.slice(-2)||0)*100+d}
+ const m=x.match(/^(?:(\d+):)?(\d+)(?:\.(\d+))?$/);if(!m)return null;
+ return(+m[1]||0)*6000+(+m[2])*100+(+(m[3]||'').padEnd(2,'0').slice(0,2))}
+//</stats>
+
+let view='S',solves=[],curScr='';
+const ev=()=>$('ev').value;
+const saveSolves=()=>store('solves:'+ev(),JSON.stringify(solves));
+function loadSolves(){try{solves=JSON.parse(load('solves:'+ev())||'[]')}catch(_){solves=[]}render()}
+const solveTxt=s=>s.p==='dnf'?'DNF':fmt(s.t+(s.p===2?200:0))+(s.p===2?'+':'');
+
+function render(){
+  const v=solves.map(eff),last=solves[solves.length-1];
+  if(st!=='running')$('timer').textContent=last?solveTxt(last):'0.00';
+  const row=(n,c,b)=>`<tr><td>${n}</td><td>${fmt(c)}</td><td>${fmt(b)}</td></tr>`;
+  let h='<tr><th></th><th>Current</th><th>Best</th></tr>'+
+   row('Single',v.length?v[v.length-1]:null,v.length?Math.min(...v):null);
+  [['mo3',3,mo3w],['ao5',5,wf(5)],['ao12',12,wf(12)],['ao100',100,wf(100)]]
+   .forEach(([nm,n,f])=>h+=row(nm,cur(v,n,f),best(v,n,f)));
+  $('stats').innerHTML=h;
+  const ok=v.filter(isFinite);
+  let b=`<div>Solves: ${v.length} · Mean: ${fmt(ok.length?mean(ok):null)}</div>`;
+  [5,12].forEach(n=>{const r=bw(v,n);
+   b+=`<div>Next ao${n}: ${r?`BPA ${fmt(r[0])} · WPA ${fmt(r[1])}`:`needs ${n-1} solves`}</div>`});
+  $('bp').innerHTML=b;
+  $('lsum').textContent=`Solves (${solves.length})`;
+  const L=$('list');L.textContent='';
+  for(let i=solves.length-1;i>=Math.max(0,solves.length-100);i--){
+    const d=document.createElement('div'),t=document.createElement('b'),s=document.createElement('span');
+    t.textContent=`${i+1}. ${solveTxt(solves[i])}`;s.textContent=solves[i].s||'';d.append(t,s);L.append(d)}
+}
+function add(t,scr){solves.push({t,p:0,s:scr||'',d:Date.now()});saveSolves();render()}
+async function newScr(){
+  try{const p=await pool(ev());curScr=p[Math.floor(Math.random()*p.length)][0];$('scr').textContent=curScr}
+  catch(_){$('scr').textContent='Could not load scrambles (offline?).'}
+}
+
+// ----- timer state machine: idle -> hold -> ready -> running -> cool -> idle
+let st='idle',t0=0,raf=0,holdTO=0;
+const T=$('timer');
+function loop(){T.textContent=fmt(Math.floor((performance.now()-t0)/10));raf=requestAnimationFrame(loop)}
+function down(){
+  if(st==='running'){cancelAnimationFrame(raf);const cs=Math.floor((performance.now()-t0)/10);
+    st='cool';add(cs,curScr);newScr();return}
+  if(st!=='idle')return;
+  st='hold';T.className='hold';
+  holdTO=setTimeout(()=>{if(st==='hold'){st='ready';T.className='ready'}},300);
+}
+function up(){
+  clearTimeout(holdTO);
+  if(st==='ready'){st='running';T.className='';t0=performance.now();loop()}
+  else if(st==='hold'||st==='cool'){st='idle';T.className=''}
+}
+const typing=e=>e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA';
+document.addEventListener('keydown',e=>{
+  if(view!=='T'||typing(e))return;
+  if(st==='running'){e.preventDefault();down();return}
+  if(e.code==='Space'){e.preventDefault();if(!e.repeat)down()}
+});
+document.addEventListener('keyup',e=>{
+  if(view!=='T'||typing(e))return;
+  if(e.code==='Space'){e.preventDefault();up()}else if(st==='cool')up();
+});
+T.addEventListener('pointerdown',e=>{e.preventDefault();down()});
+['pointerup','pointercancel'].forEach(n=>T.addEventListener(n,up));
+
+// ----- views
+async function showScr(){
+  const out=$('out'),msg=$('msg');msg.textContent='';
+  const count=Math.max(1,Math.min(parseInt($('n').value)||5,50));
+  store('ev',ev());store('n',count);
+  try{
+    const arr=await pool(ev()),k=Math.min(count,arr.length),seen=new Set();
+    while(seen.size<k)seen.add(Math.floor(Math.random()*arr.length));
+    out.textContent='';
+    [...seen].forEach((ix,i)=>{const [s,comp]=arr[ix];
+      const c=document.createElement('div');c.className='s';
+      const code=document.createElement('code');code.textContent=`${i+1}. ${s}`;
+      const sm=document.createElement('small');sm.append('from ');
+      const a=document.createElement('a');a.href='https://www.worldcubeassociation.org/competitions/'+comp;
+      a.target='_blank';a.rel='noopener';a.textContent=comp;sm.append(a);
+      c.append(code,sm);out.append(c)});
+  }catch(e){msg.textContent='Could not load scrambles. If you are offline, open this event once while online first.'}
+}
+function setView(v){
+  view=v;store('view',v);
+  $('vS').hidden=v!=='S';$('vT').hidden=v!=='T';$('scrBar').hidden=v!=='S';
+  $('tabS').setAttribute('aria-pressed',v==='S');$('tabT').setAttribute('aria-pressed',v==='T');
+  if(v==='T'){loadSolves();newScr()}else showScr();
+}
+function onEvent(){store('ev',ev());if(view==='T'){loadSolves();newScr()}else showScr()}
+
+$('tabS').onclick=()=>setView('S');$('tabT').onclick=()=>setView('T');
+$('go').onclick=showScr;$('ev').onchange=onEvent;$('skip').onclick=newScr;
+$('p2').onclick=()=>{const s=solves[solves.length-1];if(s){s.p=s.p===2?0:2;saveSolves();render()}};
+$('pd').onclick=()=>{const s=solves[solves.length-1];if(s){s.p=s.p==='dnf'?0:'dnf';saveSolves();render()}};
+$('del').onclick=()=>{solves.pop();saveSolves();render()};
+$('reset').onclick=()=>{if(solves.length&&confirm('Delete all solves for this event?')){solves=[];saveSolves();render()}};
+$('copy').onclick=async()=>{
+  const txt=solves.map((s,i)=>`${i+1}. ${solveTxt(s)}`).join('\n');
+  try{await navigator.clipboard.writeText(txt);$('msg').textContent='Copied.'}catch(_){$('msg').textContent='Could not copy.'}};
+function addManual(){
+  const toks=$('manual').value.split(/[\s,;]+/).filter(Boolean);let bad=0;
+  toks.forEach(x=>{const c=parse(x);if(c==='dnf'){solves.push({t:0,p:'dnf',s:'',d:Date.now()})}
+    else if(c===null)bad++;else solves.push({t:c,p:0,s:'',d:Date.now()})});
+  saveSolves();render();$('manual').value='';
+  $('msg').textContent=bad?`${bad} entr${bad>1?'ies':'y'} not understood.`:'';
+}
+$('add').onclick=addManual;
+$('manual').addEventListener('keydown',e=>{if(e.key==='Enter')addManual()});
+
+(async()=>{
+  try{
+    const meta=await j('data/events.json');
+    $('asof').textContent=meta.as_of;
+    meta.events.forEach(e=>{const o=document.createElement('option');o.value=e.id;o.textContent=e.name;$('ev').append(o)});
+    window.EVENTS=meta.events;
+    const last=load('ev');if(last&&meta.events.some(e=>e.id===last))$('ev').value=last;
+    const n=load('n');if(n)$('n').value=n;
+    setView(load('view')==='T'?'T':'S');
+  }catch(e){$('msg').textContent='Could not load the event list.'}
+  $('offline').onclick=async()=>{
+    $('msg').textContent='Saving…';
+    try{for(const e of window.EVENTS){await pool(e.id)}$('msg').textContent='Saved. All events now work offline.'}
+    catch(_){$('msg').textContent='Could not save everything. Try again with a connection.'}
+  };
+})();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></body></html>
